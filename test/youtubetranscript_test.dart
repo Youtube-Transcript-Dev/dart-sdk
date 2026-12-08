@@ -235,4 +235,34 @@ void main() {
       expect(e, isA<InvalidRequestException>());
     });
   });
+
+  group('Client URL and path validation', () {
+    test('rejects insecure non-localhost http:// baseUrl', () {
+      expect(
+        () => YouTubeTranscript('yt_test_key_1234',
+            baseUrl: 'http://evil.example.com/api'),
+        throwsArgumentError,
+      );
+      expect(
+        () => YouTubeTranscript('yt_test_key_1234', baseUrl: 'https://'),
+        throwsArgumentError,
+      );
+    });
+
+    test('allows https:// and localhost http:// baseUrl', () {
+      final prod = YouTubeTranscript('yt_test_key_1234');
+      prod.close();
+      final local = YouTubeTranscript('yt_test_key_1234',
+          baseUrl: 'http://localhost:3000/api');
+      local.close();
+    });
+
+    test('rejects path traversal in jobId, batchId, and videoId', () async {
+      final yt = YouTubeTranscript('yt_test_key_1234');
+      addTearDown(yt.close);
+      expect(() => yt.getJob('../admin'), throwsArgumentError);
+      expect(() => yt.getBatch('..'), throwsArgumentError);
+      expect(() => yt.getTranscript('foo?bar=1'), throwsArgumentError);
+    });
+  });
 }
