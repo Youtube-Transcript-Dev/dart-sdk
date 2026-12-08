@@ -19,8 +19,32 @@ import 'models.dart';
 
 /// The main client for interacting with the YouTubeTranscript.dev API.
 class YouTubeTranscript {
-  static const String _defaultBaseUrl = 'https://youtubetranscript.dev/api';
+  static const String _defaultBaseUrl = 'https://www.youtubetranscript.dev/api';
   static const Duration _defaultTimeout = Duration(seconds: 30);
+
+  static String _validateBaseUrl(String rawUrl) {
+    final uri = Uri.parse(rawUrl);
+    final isLocal =
+        uri.host == 'localhost' || uri.host == '127.0.0.1' || uri.host == '::1';
+    if (uri.host.isEmpty ||
+        (uri.scheme != 'https' && !(uri.scheme == 'http' && isLocal))) {
+      throw ArgumentError(
+        'baseUrl must use https:// (http:// is only allowed for localhost)',
+      );
+    }
+    return rawUrl.replaceAll(RegExp(r'/+$'), '');
+  }
+
+  static String _encodePathSegment(String value, String label) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty ||
+        trimmed == '.' ||
+        trimmed == '..' ||
+        RegExp(r'[/\\?#]').hasMatch(trimmed)) {
+      throw ArgumentError('Invalid $label');
+    }
+    return Uri.encodeComponent(trimmed);
+  }
 
   final String _apiKey;
   final String _baseUrl;
@@ -43,7 +67,7 @@ class YouTubeTranscript {
     int maxRetries = 2,
     http.Client? httpClient,
   })  : _apiKey = apiKey.trim(),
-        _baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
+        _baseUrl = _validateBaseUrl(baseUrl),
         _timeout = timeout,
         _maxRetries = maxRetries,
         _httpClient = httpClient ?? http.Client(),
@@ -116,7 +140,8 @@ class YouTubeTranscript {
 
   /// Check status of an ASR transcription job.
   Future<TranscriptJob> getJob(String jobId) async {
-    final data = await _get('/v2/jobs/$jobId', queryParams: {
+    final safeJobId = _encodePathSegment(jobId, 'jobId');
+    final data = await _get('/v2/jobs/$safeJobId', queryParams: {
       'include_segments': 'true',
       'include_paragraphs': 'true',
       'include_words': 'true',
@@ -187,7 +212,8 @@ class YouTubeTranscript {
 
   /// Check status of a batch request.
   Future<BatchResult> getBatch(String batchId) async {
-    final data = await _get('/v2/batch/$batchId');
+    final safeBatchId = _encodePathSegment(batchId, 'batchId');
+    final data = await _get('/v2/batch/$safeBatchId');
     return BatchResult.fromResponse(data);
   }
 
@@ -225,7 +251,8 @@ class YouTubeTranscript {
     if (language != null) params['language'] = language;
     if (source != null) params['source'] = source;
 
-    final data = await _get('/v1/transcripts/$videoId', queryParams: params);
+    final safeVideoId = _encodePathSegment(videoId, 'videoId');
+    final data = await _get('/v1/transcripts/$safeVideoId', queryParams: params);
     return Transcript.fromResponse(data);
   }
 
